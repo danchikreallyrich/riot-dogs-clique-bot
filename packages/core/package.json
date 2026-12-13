@@ -1,0 +1,17 @@
+{
+  "name": "@rdc/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./env": "./src/env.ts",
+    "./labels": "./src/labels.ts"
+  },
+  "dependencies": {
+    "@rdc/db": "^0.1.0",
+    "drizzle-orm": "^0.45.4"
+  }
+}

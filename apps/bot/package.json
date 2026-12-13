@@ -1,0 +1,15 @@
+{
+  "name": "@rdc/bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@rdc/core": "^0.1.0",
+    "@rdc/db": "^0.1.0",
+    "grammy": "^1.48.0"
+  }
+}

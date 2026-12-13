@@ -1,0 +1,35 @@
+{
+  "name": "riot-dogs-clique",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "db:local": "node scripts/local-db.mjs",
+    "db:generate": "npm run generate -w @rdc/db",
+    "db:migrate": "npm run migrate -w @rdc/db",
+    "db:seed": "npm run seed -w @rdc/db",
+    "setup": "npm run db:migrate && npm run db:seed",
+    "dev": "concurrently -k -n web,bot -c magenta,cyan \"npm run dev -w @rdc/web\" \"npm run dev -w @rdc/bot\"",
+    "dev:web": "npm run dev -w @rdc/web",
+    "dev:bot": "npm run dev -w @rdc/bot",
+    "build": "npm run build -w @rdc/web",
+    "start": "concurrently -n web,bot -c magenta,cyan --restart-tries -1 --restart-after 10000 \"npm run start -w @rdc/web\" \"npm run start -w @rdc/bot\"",
+    "typecheck": "tsc -p packages/db --noEmit && tsc -p packages/core --noEmit && tsc -p apps/bot --noEmit && tsc -p apps/web --noEmit",
+    "start:prod": "npm run db:migrate && npm run db:seed && npm start"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "embedded-postgres": "^17.12.0-beta.19",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "tsx": "^4.23.16",
+    "concurrently": "^10.1.0"
+  }
+}

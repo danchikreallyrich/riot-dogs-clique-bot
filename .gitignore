@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.data/
+*.log
+.DS_Store
+
+# Секреты — никогда не в git
+.env
+.env.*
+!.env.example
