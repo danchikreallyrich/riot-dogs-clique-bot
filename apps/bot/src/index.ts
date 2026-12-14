@@ -55,11 +55,11 @@ bot.command('start', async (ctx) => {
   const text =
     `Йо, ${name}! Это <b>${BRAND}</b> 🐾\n\n` +
     `🎧 Биты — слушай и покупай\n` +
-    `🎚 Сведение и мастеринг — выбери звукорежиссёра и загрузи проект\n` +
+    `🎚 Сведение и мастеринг — загрузи проект, звукарь всё сделает\n` +
     `🚀 Дистрибуция — выпусти трек на стриминги\n` +
     `📦 Мои заказы — статусы и файлы\n\n` +
     (env.webappIsHttps
-      ? 'Жми кнопку ниже 👇'
+      ? `Жми кнопку ниже 👇 или «${escapeHtml(env.menuButtonText)}» слева от поля ввода`
       : '⚠️ Мини-приложение пока не подключено: в .env нужен WEBAPP_URL с адресом https://');
 
   await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb.inline_keyboard.length ? kb : undefined });
@@ -91,8 +91,10 @@ bot.command('id', async (ctx) => {
 });
 
 bot.command('admin', async (ctx) => {
-  if (!isStaff(ctx.dbUser!.role)) return;
-  await ctx.reply('🛠 Админка', { reply_markup: app(new InlineKeyboard(), 'Открыть админку', '/admin') });
+  const staff = isStaff(ctx.dbUser!.role);
+  await ctx.reply(staff ? '🛠 Админка' : '🔐 Вход в админку — по паролю команды', {
+    reply_markup: app(new InlineKeyboard(), staff ? 'Открыть админку' : 'Войти', '/admin'),
+  });
 });
 
 bot.command('help', async (ctx) => {
@@ -183,7 +185,10 @@ async function setup() {
     { command: 'help', description: 'Помощь' },
   ]);
   if (env.webappIsHttps) {
-    await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: 'Открыть', web_app: { url: env.webappUrl } } });
+    // Кнопка слева от поля ввода — открывает мини-приложение
+    await bot.api.setChatMenuButton({
+      menu_button: { type: 'web_app', text: env.menuButtonText, web_app: { url: env.webappUrl } },
+    });
   } else {
     await bot.api.setChatMenuButton({ menu_button: { type: 'commands' } });
     console.warn('⚠️  WEBAPP_URL не https — кнопки мини-приложения отключены. Для теста подними туннель (см. README).');

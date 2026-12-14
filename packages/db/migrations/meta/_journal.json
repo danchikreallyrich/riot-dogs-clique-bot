@@ -8,6 +8,13 @@
       "when": 1797149699128,
       "tag": "0000_petite_callisto",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797269012392,
+      "tag": "0001_fair_captain_cross",
+      "breakpoints": true
     }
   ]
 }

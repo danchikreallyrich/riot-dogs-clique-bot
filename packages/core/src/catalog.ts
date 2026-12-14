@@ -154,7 +154,7 @@ export async function listEngineers(opts: { onlyActive?: boolean } = {}) {
     : [];
   return list.map(({ engineer, username, telegramId }) => ({
     ...engineer,
-    username,
+    username: username ?? engineer.telegramUsername,
     telegramId,
     avatarUrl: publicFileUrl(engineer.avatarFileId),
     prices: Object.fromEntries(prices.filter((p) => p.engineerId === engineer.id).map((p) => [p.serviceId, p.price])),
@@ -320,8 +320,8 @@ export async function adminSaveEngineer(
     isActive?: boolean;
     /** Telegram ID или @username человека, который уже запускал бота */
     telegram?: string | null;
-    /** serviceId → цена (0/null — не делает эту услугу) */
-    prices?: Record<string, number | null>;
+    /** serviceId → цена. null/пусто — не делает эту услугу, 0 — делает, цену называет команда */
+    prices?: Record<string, number | string | null>;
   },
 ) {
   if (!canManage(actor.role)) throw forbidden();
@@ -330,19 +330,27 @@ export async function adminSaveEngineer(
   const db = getDb();
 
   let userId: string | null = null;
+  let telegramUsername: string | null = null;
   const tg = input.telegram?.trim();
   if (tg) {
     const byId = /^\d+$/.test(tg);
+    const uname = tg.replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '');
+    if (!byId && !/^[a-zA-Z0-9_]{4,32}$/.test(uname)) throw new AppError('Укажи Telegram как @username или числовой ID');
     const [u] = await db
       .select()
       .from(users)
-      .where(byId ? eq(users.telegramId, Number(tg)) : ilike(users.username, tg.replace(/^@/, '')))
+      .where(byId ? eq(users.telegramId, Number(tg)) : ilike(users.username, uname))
       .limit(1);
-    if (!u) {
-      throw new AppError('Этот человек ещё не запускал бота. Попроси его нажать «Старт», потом попробуй снова.');
+    if (u) {
+      userId = u.id;
+      telegramUsername = u.username;
+      if (u.role === 'artist') await db.update(users).set({ role: 'engineer' }).where(eq(users.id, u.id));
+    } else if (byId) {
+      throw new AppError('Человек с таким ID ещё не запускал бота. Укажи @username — привяжется, когда он нажмёт «Старт».');
+    } else {
+      // Ещё не заходил в бота — привяжем автоматически, когда нажмёт «Старт»
+      telegramUsername = uname;
     }
-    userId = u.id;
-    if (u.role === 'artist') await db.update(users).set({ role: 'engineer' }).where(eq(users.id, u.id));
   }
 
   return db.transaction(async (tx) => {
@@ -352,6 +360,7 @@ export async function adminSaveEngineer(
       avatarFileId: input.avatarFileId || null,
       isActive: input.isActive ?? true,
       userId,
+      telegramUsername,
     };
     let engineerId = id;
     if (engineerId) {
@@ -362,8 +371,9 @@ export async function adminSaveEngineer(
       engineerId = row.id;
     }
     for (const [serviceId, price] of Object.entries(input.prices ?? {})) {
-      const p = price ? Math.round(Number(price)) : 0;
-      if (p > 0) {
+      const empty = price === null || price === undefined || price === '';
+      const p = empty ? -1 : Math.round(Number(price));
+      if (Number.isFinite(p) && p >= 0) {
         await tx
           .insert(engineerServices)
           .values({ engineerId: engineerId!, serviceId: Number(serviceId), price: p })

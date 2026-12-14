@@ -10,3 +10,4 @@ export * from './files';
 export * from './notify';
 export * from './catalog';
 export * from './orders';
+export * from './admin-auth';

@@ -183,6 +183,8 @@ export const engineers = pgTable('engineers', {
     .unique()
     .references(() => users.id, { onDelete: 'set null' }),
   name: text('name').notNull(),
+  /** @username в Telegram без «@». Если человек ещё не нажимал «Старт», аккаунт привяжется, когда нажмёт. */
+  telegramUsername: text('telegram_username'),
   bio: text('bio'),
   avatarFileId: uuid('avatar_file_id').references(() => files.id, { onDelete: 'set null' }),
   isActive: boolean('is_active').notNull().default(true),

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CURRENCIES } from '@rdc/core/labels';
 import { api } from '@/lib/client/api';
+import { useMe } from '@/components/Providers';
 import { Badge, Button, ErrorBox, Field, Section, Spinner, toast, useAsync } from '@/components/ui';
 
 interface Settings {
@@ -18,6 +19,9 @@ export default function AdminSettingsPage() {
   const [s, setS] = useState<Settings | null>(null);
   const [busy, setBusy] = useState(false);
   const [newGenre, setNewGenre] = useState('');
+  const me = useMe();
+  const [pw, setPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
 
   useEffect(() => {
     if (data.data && !s) setS(data.data.settings);
@@ -57,7 +61,7 @@ export default function AdminSettingsPage() {
             rows={5}
             value={s.paymentDetails}
             onChange={(e) => setS({ ...s, paymentDetails: e.target.value })}
-            placeholder={'Т-Банк: 2200 0000 0000 0000\nПолучатель: Имя Ф.'}
+            placeholder={'Карта: 0000 0000 0000 0000\nПолучатель: Имя Ф.'}
           />
         </Field>
         <Field label="Валюта цен">
@@ -87,6 +91,33 @@ export default function AdminSettingsPage() {
           Сохранить
         </Button>
       </Section>
+
+      {me.role === 'owner' ? (
+        <Section title="Пароль админки">
+          <p className="muted small">По этому паролю команда входит в админку. Сменить можно в любой момент.</p>
+          <div className="inline-form">
+            <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Новый пароль" />
+            <Button
+              loading={pwBusy}
+              disabled={pw.trim().length < 4}
+              onClick={async () => {
+                setPwBusy(true);
+                try {
+                  await api('/api/admin/password', { method: 'PUT', body: { password: pw } });
+                  setPw('');
+                  toast('Пароль сменён', 'success');
+                } catch (e) {
+                  toast((e as Error).message, 'danger');
+                } finally {
+                  setPwBusy(false);
+                }
+              }}
+            >
+              Сменить
+            </Button>
+          </div>
+        </Section>
+      ) : null}
 
       <Section title="Жанры">
         <div className="inline-form">

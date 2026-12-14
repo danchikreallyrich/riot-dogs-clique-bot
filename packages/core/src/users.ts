@@ -1,5 +1,5 @@
-import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
-import { getDb, users, type User, type UserRole } from '@rdc/db';
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
+import { engineers, getDb, users, type User, type UserRole } from '@rdc/db';
 import { env } from './env';
 import { AppError, forbidden, isUuid, notFound } from './errors';
 import type { TelegramUserData } from './telegram';
@@ -39,7 +39,34 @@ export async function upsertTelegramUser(
       },
     })
     .returning();
-  return row;
+  return linkStaffAccount(row);
+}
+
+/**
+ * Звукорежиссёра/исполнителя можно добавить по @username заранее.
+ * Когда этот человек впервые заходит в бота, его аккаунт привязывается и он получает роль «Звукорежиссёр».
+ */
+async function linkStaffAccount(user: User): Promise<User> {
+  if (!user.username) return user;
+  const db = getDb();
+  try {
+    const linked = await db
+      .update(engineers)
+      .set({ userId: user.id })
+      .where(and(sql`lower(${engineers.telegramUsername}) = ${user.username.toLowerCase()}`, isNull(engineers.userId)))
+      .returning({ id: engineers.id });
+    if (linked.length && user.role === 'artist') {
+      const [row] = await db
+        .update(users)
+        .set({ role: 'engineer', updatedAt: new Date() })
+        .where(eq(users.id, user.id))
+        .returning();
+      return row;
+    }
+  } catch (err) {
+    console.warn('[users] не удалось привязать исполнителя:', (err as Error).message);
+  }
+  return user;
 }
 
 export async function getUserById(id: string): Promise<User | null> {

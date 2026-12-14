@@ -6,6 +6,7 @@ import { api, getToken, setToken } from '@/lib/client/api';
 import { tg } from '@/lib/client/telegram';
 import { Button, Spinner, Toaster } from './ui';
 import { MiniPlayer } from './Player';
+import { AdminLogin } from './AdminLogin';
 
 /* ───────────── Вход ───────────── */
 
@@ -208,6 +209,13 @@ export function Providers({ children }: { children: ReactNode }) {
   let content: ReactNode = children;
   if (!isPublic) {
     if (auth.status === 'loading') content = <Splash />;
+    else if (auth.status === 'outside' && pathname.startsWith('/admin'))
+      content = (
+        <div className="splash">
+          <Logo />
+          <AdminLogin onSuccess={(user) => setAuth({ status: 'ready', user, error: null })} />
+        </div>
+      );
     else if (auth.status === 'outside') content = <OutsideTelegram />;
     else if (auth.status === 'error')
       content = (
@@ -257,8 +265,12 @@ function OutsideTelegram() {
       <Logo />
       <h2>Открой через Telegram</h2>
       <p className="muted">
-        Биты, заказы и личный кабинет работают внутри нашего бота. Найди бота в Telegram и нажми «Открыть».
+        Биты, заказы и личный кабинет работают внутри нашего бота. Найди бота в Telegram и нажми кнопку «RDC» слева от поля
+        ввода.
       </p>
+      <a href="/admin" className="link small">
+        Вход для команды
+      </a>
     </div>
   );
 }

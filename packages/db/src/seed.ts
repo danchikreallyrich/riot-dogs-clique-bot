@@ -1,6 +1,7 @@
 import { loadRootEnv } from './env';
 import { getDb, closeDb } from './client';
-import { genres, licenseTypes, services, settings } from './schema';
+import { eq } from 'drizzle-orm';
+import { engineers, engineerServices, genres, licenseTypes, services, settings } from './schema';
 
 /**
  * Начальные данные. Скрипт можно запускать сколько угодно раз:
@@ -119,5 +120,44 @@ await db
   ])
   .onConflictDoNothing();
 
+/*
+ * Команда по умолчанию. Добавляется один раз — дальше всё меняется в админке → Услуги.
+ * Цена 0 = «цену называет команда» (её ставят в заказе).
+ */
+const [staffSeeded] = await db.select().from(settings).where(eq(settings.key, 'staffSeeded')).limit(1);
+if (!staffSeeded) {
+  const all = await db.select().from(services);
+  const byCode = (codes: string[]) => all.filter((s) => codes.includes(s.code));
+  const team = [
+    {
+      name: 'Coldi',
+      telegramUsername: 'coldi_producer',
+      bio: 'Сведение и мастеринг',
+      services: byCode(['mixing', 'mastering', 'mix_master']),
+      sort: 0,
+    },
+    {
+      name: 'Lurkin',
+      telegramUsername: 'lurkin',
+      bio: 'Дистрибуция и отгрузка релизов',
+      services: byCode(['distribution']),
+      sort: 1,
+    },
+  ];
+  for (const member of team) {
+    const [eng] = await db
+      .insert(engineers)
+      .values({ name: member.name, telegramUsername: member.telegramUsername, bio: member.bio, sort: member.sort })
+      .returning();
+    if (member.services.length) {
+      await db
+        .insert(engineerServices)
+        .values(member.services.map((s) => ({ engineerId: eng.id, serviceId: s.id, price: 0 })))
+        .onConflictDoNothing();
+    }
+  }
+  await db.insert(settings).values({ key: 'staffSeeded', value: true }).onConflictDoNothing();
+  console.log('✓ Команда: @coldi_producer (сведение/мастеринг), @lurkin (дистрибуция)');
+}
 console.log('✓ Начальные данные добавлены (жанры, лицензии, услуги, настройки)');
 await closeDb();

@@ -1,0 +1,1 @@
+ALTER TABLE "engineers" ADD COLUMN "telegram_username" text;

@@ -55,7 +55,7 @@ export default function AdminServicesPage() {
       </Section>
 
       <Section
-        title="Звукорежиссёры"
+        title="Звукорежиссёры и команда"
         aside={
           editing === null ? (
             <Button small onClick={() => setEditing('new')}>
@@ -96,10 +96,10 @@ export default function AdminServicesPage() {
               </div>
               <div className="tags" style={{ marginTop: 10 }}>
                 {mixingServices
-                  .filter((s) => e.prices[String(s.id)])
+                  .filter((s) => e.prices[String(s.id)] !== undefined)
                   .map((s) => (
                     <span key={s.id} className="tag">
-                      {s.name}: {formatMoney(e.prices[String(s.id)], currency)}
+                      {s.name}: {e.prices[String(s.id)] > 0 ? formatMoney(e.prices[String(s.id)], currency) : 'цена по заказу'}
                     </span>
                   ))}
               </div>
@@ -216,7 +216,12 @@ function EngineerForm({
     engineer?.avatarFileId ? [{ id: engineer.avatarFileId, name: 'Аватар', size: 0, kind: 'avatar', mimeType: 'image/*' }] : [],
   );
   const [prices, setPrices] = useState<Record<string, string>>(
-    Object.fromEntries(services.map((s) => [String(s.id), engineer?.prices[String(s.id)] ? String(engineer.prices[String(s.id)]) : ''])),
+    Object.fromEntries(
+      services.map((s) => {
+        const p = engineer?.prices[String(s.id)];
+        return [String(s.id), p === undefined || p === null ? '' : String(p)];
+      }),
+    ),
   );
   const [busy, setBusy] = useState(false);
 
@@ -236,7 +241,7 @@ function EngineerForm({
         <Field label="Аватар">
           <FileUpload kind="avatar" accept="image/*" value={avatar} onChange={setAvatar} label="Загрузить фото" maxSizeMb={10} />
         </Field>
-        <span className="label">Цены, {currency} (пусто — не делает эту услугу)</span>
+        <span className="label">Цены, {currency}: пусто — не делает, 0 — цену называет команда в заказе</span>
         <div className="price-grid">
           {services.map((s) => (
             <PriceInput
@@ -266,7 +271,7 @@ function EngineerForm({
                     data: {
                       ...f,
                       avatarFileId: avatar[0]?.id ?? null,
-                      prices: Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, Number(v || 0)])),
+                      prices: Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, v === '' ? null : Number(v)])),
                     },
                   },
                 });

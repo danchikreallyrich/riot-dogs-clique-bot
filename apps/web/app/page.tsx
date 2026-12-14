@@ -90,6 +90,14 @@ export default function HomePage() {
           </div>
         </Section>
       ) : null}
+
+      {!staff ? (
+        <div className="home-footer">
+          <Link href="/admin" className="link small muted">
+            🔐 Вход для команды
+          </Link>
+        </div>
+      ) : null}
     </>
   );
 }

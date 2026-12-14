@@ -36,7 +36,8 @@ function keyboard(buttons?: NotifyButton[][]) {
 }
 
 export async function sendToUser(user: Recipient, html: string, buttons?: NotifyButton[][]): Promise<boolean> {
-  if (!env.botToken || user.isBlocked) return false;
+  // telegramId <= 0 — служебный аккаунт входа из браузера, ему писать некуда
+  if (!env.botToken || user.isBlocked || user.telegramId <= 0) return false;
   try {
     await botApi('sendMessage', {
       chat_id: user.telegramId,
@@ -59,7 +60,7 @@ export async function sendFileToUser(
   captionHtml?: string,
   buttons?: NotifyButton[][],
 ): Promise<boolean> {
-  if (!env.botToken || user.isBlocked) return false;
+  if (!env.botToken || user.isBlocked || user.telegramId <= 0) return false;
   if (file.size > 49 * 1024 * 1024) return false;
   try {
     const buf = await readFileBuffer(file.storageKey);

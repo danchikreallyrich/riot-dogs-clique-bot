@@ -43,17 +43,23 @@ export default function MixingPage() {
   }, [services, serviceId]);
 
   const service = services.find((s) => s.id === serviceId);
-  const engineers = (data.data?.engineers ?? []).filter((e) => serviceId && e.prices[String(serviceId)] > 0);
+  const engineers = (data.data?.engineers ?? []).filter((e) => serviceId && e.prices[String(serviceId)] !== undefined);
+  const engineerIds = engineers.map((e) => e.id).join(',');
   useEffect(() => {
-    if (engineerId !== 'any' && !engineers.some((e) => e.id === engineerId)) setEngineerId('any');
-  }, [engineers, engineerId]);
+    // Один звукорежиссёр на услугу — выбираем его сразу
+    if (engineers.length === 1 && engineerId !== engineers[0].id) setEngineerId(engineers[0].id);
+    else if (engineerId !== 'any' && !engineers.some((e) => e.id === engineerId)) setEngineerId('any');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engineerIds, engineerId]);
 
   if (data.error) return <ErrorBox error={data.error} onRetry={() => data.reload()} />;
   if (!data.data) return <Spinner />;
   const currency = data.data.currency;
 
   const engineer = engineers.find((e) => e.id === engineerId);
-  const price = engineer && serviceId ? engineer.prices[String(serviceId)] : service?.basePrice ?? 0;
+  const engineerPrice = engineer && serviceId ? engineer.prices[String(serviceId)] : 0;
+  const onlyPrice = engineers.length === 1 && serviceId ? engineers[0].prices[String(serviceId)] : 0;
+  const price = engineerPrice > 0 ? engineerPrice : engineerId === 'any' && onlyPrice > 0 ? onlyPrice : service?.basePrice ?? 0;
 
   async function submit() {
     if (!service) return;
@@ -137,10 +143,12 @@ export default function MixingPage() {
                   <strong>{e.name}</strong>
                   {e.bio ? <span className="muted small">{e.bio}</span> : null}
                 </span>
-                <span className="option-price">{formatMoney(e.prices[String(serviceId)], currency)}</span>
+                <span className="option-price">
+                  {e.prices[String(serviceId)] > 0 ? formatMoney(e.prices[String(serviceId)], currency) : 'цену назовём'}
+                </span>
               </button>
             ))}
-            {(
+            {engineers.length !== 1 && (
               <button
                 type="button"
                 className={`option${engineerId === 'any' ? ' selected' : ''}`}

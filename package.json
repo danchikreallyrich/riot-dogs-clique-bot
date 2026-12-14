@@ -21,7 +21,7 @@
     "start:prod": "npm run db:migrate && npm run db:seed && npm start"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": "22.x"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

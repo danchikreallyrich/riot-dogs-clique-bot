@@ -80,6 +80,21 @@ async function engineerAccount(engineerId: number | null | undefined): Promise<U
   return row?.user ?? null;
 }
 
+/**
+ * Если услугу делает ровно один активный исполнитель — заказ сразу уходит ему.
+ * Для дистрибуции берём первого (по порядку) исполнителя, который её делает.
+ */
+async function autoPerformer(serviceId: number, opts: { first?: boolean } = {}) {
+  const rows = await getDb()
+    .select({ id: engineers.id, name: engineers.name, price: engineerServices.price })
+    .from(engineerServices)
+    .innerJoin(engineers, eq(engineers.id, engineerServices.engineerId))
+    .where(and(eq(engineerServices.serviceId, serviceId), eq(engineers.isActive, true)))
+    .orderBy(asc(engineers.sort), asc(engineers.id));
+  if (opts.first) return rows[0] ?? null;
+  return rows.length === 1 ? rows[0] : null;
+}
+
 async function isAssignedEngineer(user: User, order: Order): Promise<boolean> {
   if (user.role !== 'engineer' || !order.engineerId) return false;
   const acc = await engineerAccount(order.engineerId);
@@ -217,10 +232,18 @@ export async function createMixingOrder(user: User, input: MixingInput) {
       .where(and(eq(engineers.id, Number(input.engineerId)), eq(engineers.isActive, true)))
       .limit(1);
     if (!eng) throw new AppError('Звукорежиссёр не найден');
-    if (!eng.price) throw new AppError(`${eng.engineer.name} не берёт заказы на «${service.name}»`);
-    amount = eng.price;
+    if (eng.price === null) throw new AppError(`${eng.engineer.name} не берёт заказы на «${service.name}»`);
+    // 0 — цену называет команда
+    if (eng.price > 0) amount = eng.price;
     engineerName = eng.engineer.name;
     engineerId = eng.engineer.id;
+  } else {
+    const only = await autoPerformer(service.id);
+    if (only) {
+      if (only.price > 0) amount = only.price;
+      engineerName = only.name;
+      engineerId = only.id;
+    }
   }
 
   const link = input.projectLink?.trim() || null;
@@ -257,13 +280,11 @@ export async function createMixingOrder(user: User, input: MixingInput) {
     return o;
   });
 
-  fireAndForget(
-    notifyManagers(
-      `🆕 <b>Новый заказ ${escapeHtml(orderLabel(order))}</b>\n` +
-        `Звукорежиссёр: ${escapeHtml(engineerName ?? 'любой — назначьте')}\n` +
-        `Сумма: ${amount > 0 ? formatMoney(amount, currency) : 'нужно назначить цену'}\nАртист: ${artistLine(user)}`,
-      [[appBtn('Открыть заказ', `/admin/orders/${order.id}`)]],
-    ),
+  notifyEngineerOrManagers(
+    order,
+    `🆕 <b>Новый заказ ${escapeHtml(orderLabel(order))}</b>\n` +
+      `Звукорежиссёр: ${escapeHtml(engineerName ?? 'любой — назначьте')}\n` +
+      `Сумма: ${amount > 0 ? formatMoney(amount, currency) : 'нужно назначить цену'}\nАртист: ${artistLine(user)}`,
   );
   return order;
 }
@@ -324,7 +345,9 @@ export async function createDistributionOrder(
   if (!input.coverFileId) throw new AppError('Загрузи обложку');
 
   const { currency } = await getSettings();
-  const amount = service.basePrice;
+  // Дистрибуцию сразу получает ответственный за отгрузку
+  const performer = await autoPerformer(service.id, { first: true });
+  const amount = performer && performer.price > 0 ? performer.price : service.basePrice;
   const order = await db.transaction(async (tx) => {
     const [o] = await tx
       .insert(orders)
@@ -333,10 +356,11 @@ export async function createDistributionOrder(
         status: amount > 0 ? 'awaiting_payment' : 'new',
         userId: user.id,
         serviceId: service.id,
+        engineerId: performer?.id ?? null,
         amount,
         currency,
         comment: input.comment?.trim().slice(0, 2000) || null,
-        details: { serviceName: service.name, release },
+        details: { serviceName: service.name, engineerName: performer?.name ?? null, release },
       })
       .returning();
     await attachFilesToOrder(tx, user.id, o.id, [input.trackFileId], ['track']);
@@ -345,12 +369,10 @@ export async function createDistributionOrder(
     return o;
   });
 
-  fireAndForget(
-    notifyManagers(
-      `🆕 <b>Новый заказ ${escapeHtml(orderLabel(order))}</b>\nАртист: ${artistLine(user)}\nДата релиза: ${release.releaseDate}\n` +
-        `Сумма: ${amount > 0 ? formatMoney(amount, currency) : 'нужно назначить цену'}`,
-      [[appBtn('Открыть заказ', `/admin/orders/${order.id}`)]],
-    ),
+  notifyEngineerOrManagers(
+    order,
+    `🆕 <b>Новый заказ ${escapeHtml(orderLabel(order))}</b>\nАртист: ${artistLine(user)}\nДата релиза: ${release.releaseDate}\n` +
+      `Сумма: ${amount > 0 ? formatMoney(amount, currency) : 'нужно назначить цену'}`,
   );
   return order;
 }
@@ -502,6 +524,15 @@ export async function confirmPayment(actor: User, paymentId: string) {
     }
   } else {
     notifyArtist(o, `✅ <b>Оплата подтверждена.</b> Готовим релиз «${escapeHtml(d.release?.title)}» к отправке на площадки.`);
+    fireAndForget(
+      (async () => {
+        const eng = await engineerAccount(o.engineerId);
+        if (eng)
+          await sendToUser(eng, `🚀 <b>Релиз оплачен — можно отгружать: ${escapeHtml(orderLabel(o))}</b>`, [
+            [appBtn('Открыть заказ', `/admin/orders/${o.id}`)],
+          ]);
+      })(),
+    );
   }
   for (const c of res.cancelled) {
     notifyArtist(c, `Заказ #${c.number} отменён: бит «${escapeHtml((c.details as Details).beatTitle)}» только что купили эксклюзивно.`, [

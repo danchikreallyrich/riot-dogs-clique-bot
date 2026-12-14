@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { loadRootEnv, findProjectRoot } from '@rdc/db';
 
@@ -23,7 +24,12 @@ export const env = {
   },
   /** Адрес мини-приложения, например https://riotdogs.example.com */
   get webappUrl() {
-    return (process.env.WEBAPP_URL ?? 'http://localhost:3000').trim().replace(/\/+$/, '');
+    const explicit = process.env.WEBAPP_URL?.trim();
+    if (explicit) return explicit.replace(/\/+$/, '');
+    // На Railway адрес берётся сам из сгенерированного домена
+    const railway = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
+    if (railway) return `https://${railway}`;
+    return 'http://localhost:3000';
   },
   /** Telegram разрешает кнопки мини-приложения только с https-адресом. */
   get webappIsHttps() {
@@ -32,10 +38,20 @@ export const env = {
   get sessionSecret() {
     const s = process.env.SESSION_SECRET?.trim();
     if (s && s.length >= 32) return s;
+    // Если отдельный секрет не задан — выводим его из токена бота (он и так секретный)
+    if (this.botToken) return crypto.createHash('sha256').update(`rdc-session|${this.botToken}`).digest('hex');
     if (this.isProd) {
-      throw new Error('SESSION_SECRET должен быть задан в .env (минимум 32 символа).');
+      throw new Error('Нужен BOT_TOKEN (или SESSION_SECRET длиной от 32 символов).');
     }
     return DEV_SECRET;
+  },
+  /** Пароль для входа в админку. Потом его можно сменить в админке → Настройки. */
+  get adminPassword() {
+    return process.env.ADMIN_PASSWORD?.trim() ?? '';
+  },
+  /** Текст кнопки меню слева от поля ввода в чате с ботом. */
+  get menuButtonText() {
+    return (process.env.MENU_BUTTON_TEXT?.trim() || 'RDC').slice(0, 64);
   },
   /** Telegram ID владельцев — они автоматически получают роль «Владелец». */
   get ownerTelegramIds() {
@@ -44,7 +60,11 @@ export const env = {
   get uploadDir() {
     const dir = process.env.UPLOAD_DIR?.trim();
     const root = findProjectRoot();
-    return dir ? path.resolve(root, dir) : path.join(root, '.data', 'uploads');
+    if (dir) return path.resolve(root, dir);
+    // На Railway файлы хранятся на подключённом диске (Volume), чтобы не пропадали при обновлениях
+    const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH?.trim();
+    if (volume) return path.join(volume, 'uploads');
+    return path.join(root, '.data', 'uploads');
   },
   get maxUploadBytes() {
     const mb = Number(process.env.MAX_UPLOAD_MB ?? 2048);
