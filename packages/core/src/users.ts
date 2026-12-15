@@ -43,6 +43,7 @@ export async function upsertTelegramUser(
 }
 
 const PENDING_OWNERS_KEY = 'pendingOwnerUsernames';
+const CLAIMED_OWNERS_KEY = 'claimedOwnerUsernames';
 
 /**
  * Владельцы, назначенные заранее по @username (например, @coldi_producer).
@@ -62,6 +63,13 @@ async function claimPendingOwner(user: User): Promise<User> {
         .update(settings)
         .set({ value: list.filter((u) => u !== uname), updatedAt: new Date() })
         .where(eq(settings.key, PENDING_OWNERS_KEY));
+      // Запоминаем, что этот username уже использован, чтобы его не назначили повторно
+      const [claimedRow] = await tx.select().from(settings).where(eq(settings.key, CLAIMED_OWNERS_KEY)).limit(1);
+      const claimed = Array.isArray(claimedRow?.value) ? (claimedRow.value as unknown[]).map(String) : [];
+      await tx
+        .insert(settings)
+        .values({ key: CLAIMED_OWNERS_KEY, value: [...new Set([...claimed, uname])] })
+        .onConflictDoUpdate({ target: settings.key, set: { value: [...new Set([...claimed, uname])], updatedAt: new Date() } });
       const [updated] = await tx
         .update(users)
         .set({ role: 'owner', updatedAt: new Date() })

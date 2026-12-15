@@ -1,7 +1,7 @@
 import { loadRootEnv } from './env';
 import { getDb, closeDb } from './client';
 import { eq } from 'drizzle-orm';
-import { engineers, engineerServices, genres, licenseTypes, services, settings } from './schema';
+import { engineers, engineerServices, genres, licenseTypes, services, settings, users } from './schema';
 
 /**
  * Начальные данные. Скрипт можно запускать сколько угодно раз:
@@ -117,8 +117,6 @@ await db
     },
     { key: 'paymentInExternalBrowser', value: true },
     { key: 'supportContact', value: '' },
-    // Владельцы по @username: назначаются один раз при первом входе (см. users.ts)
-    { key: 'pendingOwnerUsernames', value: ['coldi_producer'] },
   ])
   .onConflictDoNothing();
 
@@ -161,5 +159,31 @@ if (!staffSeeded) {
   await db.insert(settings).values({ key: 'staffSeeded', value: true }).onConflictDoNothing();
   console.log('✓ Команда: @coldi_producer (сведение/мастеринг), @lurkin (дистрибуция)');
 }
+/*
+ * Владельцы по @username. Каждый получает роль «Владелец» один раз — при первом входе в бота
+ * (см. claimPendingOwner в users.ts). Уже назначенных повторно не добавляем.
+ */
+const OWNER_USERNAMES = ['coldi_producer', 'lurkin'];
+const readList = async (key: string) => {
+  const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
+  return Array.isArray(row?.value) ? (row.value as unknown[]).map((v) => String(v).toLowerCase()) : [];
+};
+const pendingOwners = await readList('pendingOwnerUsernames');
+const claimedOwners = await readList('claimedOwnerUsernames');
+const currentOwners = (await db.select({ username: users.username }).from(users).where(eq(users.role, 'owner')))
+  .map((u) => u.username?.toLowerCase())
+  .filter(Boolean);
+const newOwners = OWNER_USERNAMES.filter(
+  (u) => !pendingOwners.includes(u) && !claimedOwners.includes(u) && !currentOwners.includes(u),
+);
+if (newOwners.length) {
+  const value = [...pendingOwners, ...newOwners];
+  await db
+    .insert(settings)
+    .values({ key: 'pendingOwnerUsernames', value })
+    .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } });
+  console.log(`✓ Станут владельцами при первом входе: ${newOwners.map((u) => '@' + u).join(', ')}`);
+}
+
 console.log('✓ Начальные данные добавлены (жанры, лицензии, услуги, настройки)');
 await closeDb();
