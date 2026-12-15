@@ -117,6 +117,8 @@ await db
     },
     { key: 'paymentInExternalBrowser', value: true },
     { key: 'supportContact', value: '' },
+    // Владельцы по @username: назначаются один раз при первом входе (см. users.ts)
+    { key: 'pendingOwnerUsernames', value: ['coldi_producer'] },
   ])
   .onConflictDoNothing();
 

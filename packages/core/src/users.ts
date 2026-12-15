@@ -1,5 +1,5 @@
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
-import { engineers, getDb, users, type User, type UserRole } from '@rdc/db';
+import { engineers, getDb, settings, users, type User, type UserRole } from '@rdc/db';
 import { env } from './env';
 import { AppError, forbidden, isUuid, notFound } from './errors';
 import type { TelegramUserData } from './telegram';
@@ -39,7 +39,41 @@ export async function upsertTelegramUser(
       },
     })
     .returning();
-  return linkStaffAccount(row);
+  return linkStaffAccount(await claimPendingOwner(row));
+}
+
+const PENDING_OWNERS_KEY = 'pendingOwnerUsernames';
+
+/**
+ * Владельцы, назначенные заранее по @username (например, @coldi_producer).
+ * Срабатывает один раз: при первом входе человек становится владельцем, а username убирается из списка,
+ * чтобы чужой аккаунт, занявший этот username позже, владельцем не стал.
+ */
+async function claimPendingOwner(user: User): Promise<User> {
+  if (!user.username || user.role === 'owner' || user.telegramId <= 0) return user;
+  const db = getDb();
+  try {
+    const [row] = await db.select().from(settings).where(eq(settings.key, PENDING_OWNERS_KEY)).limit(1);
+    const list = Array.isArray(row?.value) ? (row.value as unknown[]).map((v) => String(v).toLowerCase()) : [];
+    const uname = user.username.toLowerCase();
+    if (!list.includes(uname)) return user;
+    return await db.transaction(async (tx) => {
+      await tx
+        .update(settings)
+        .set({ value: list.filter((u) => u !== uname), updatedAt: new Date() })
+        .where(eq(settings.key, PENDING_OWNERS_KEY));
+      const [updated] = await tx
+        .update(users)
+        .set({ role: 'owner', updatedAt: new Date() })
+        .where(eq(users.id, user.id))
+        .returning();
+      console.log(`[users] @${user.username} стал владельцем`);
+      return updated;
+    });
+  } catch (err) {
+    console.warn('[users] не удалось назначить владельца:', (err as Error).message);
+    return user;
+  }
 }
 
 /**
