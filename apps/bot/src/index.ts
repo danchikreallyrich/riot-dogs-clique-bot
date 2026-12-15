@@ -176,8 +176,35 @@ bot.catch((err) => {
   else console.error('Ошибка в боте:', e);
 });
 
+/* ───── Описание бота (видно в профиле и в пустом чате) ───── */
+const SHORT_DESCRIPTION =
+  'Биты, сведение, мастеринг и дистрибуция от RIOT DOGS CLIQUE. Всё внутри бота — жми RDC 🐾';
+const DESCRIPTION = [
+  'RIOT DOGS CLIQUE 🐾',
+  '',
+  '🎧 Биты — слушай превью, выбирай лицензию и покупай',
+  '🎚 Сведение и мастеринг — загрузи проект, звукарь всё сделает',
+  '🚀 Дистрибуция — выпустим трек на Яндекс Музыку, VK Музыку, Spotify, Apple Music и другие площадки',
+  '📦 Мои заказы — статусы и готовые файлы в одном месте',
+  '',
+  'Цены в рублях. Запусти бота и жми RDC слева от поля ввода 👇',
+].join('\n');
+
+/** Обновляем описание, только если оно поменялось: у Telegram строгий лимит на эти запросы. */
+async function syncDescriptions() {
+  try {
+    const current = await bot.api.getMyDescription();
+    if (current.description !== DESCRIPTION) await bot.api.setMyDescription(DESCRIPTION);
+    const currentShort = await bot.api.getMyShortDescription();
+    if (currentShort.short_description !== SHORT_DESCRIPTION) await bot.api.setMyShortDescription(SHORT_DESCRIPTION);
+  } catch (err) {
+    console.warn('⚠️  Не удалось обновить описание бота:', (err as Error).message);
+  }
+}
+
 /* ───── Запуск ───── */
 async function setup() {
+  await syncDescriptions();
   await bot.api.setMyCommands([
     { command: 'start', description: 'Главное меню' },
     { command: 'orders', description: 'Мои заказы' },
